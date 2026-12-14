@@ -2184,7 +2184,7 @@ fun BottomSheetPlayer(
 
             Spacer(Modifier.height(4.dp))
 
-            Row(
+            if (!isCanvasActive) Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
                 modifier =
@@ -2891,17 +2891,33 @@ fun BottomSheetPlayer(
 
             sliderContent()
 
-            Spacer(Modifier.height(if (useNewPlayerDesign) 24.dp else 32.dp))
-
-            AnimatedVisibility(
-                visible = !isFullScreen,
-                enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-                exit = shrinkVertically(shrinkTowards = Alignment.Top) + slideOutVertically(targetOffsetY = { it }) + fadeOut()
-            ) {
-                Column {
-                    if (useNewPlayerDesign) {
+            if (useNewPlayerDesign) {
+                AnimatedVisibility(
+                    visible = !isFullScreen && (!isCanvasActive || showCanvasControls),
+                    enter = slideInVertically(
+                        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                        initialOffsetY = { it }
+                    ) + fadeIn(tween(durationMillis = 220)),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Top) +
+                        slideOutVertically(
+                            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                            targetOffsetY = { it }
+                        ) + fadeOut(tween(durationMillis = 220))
+                ) {
+                    Column {
+                        Spacer(Modifier.height(24.dp))
                         newPlaybackControlsContent()
-                    } else {
+                    }
+                }
+                Spacer(Modifier.height(32.dp))
+            } else {
+                Spacer(Modifier.height(32.dp))
+                AnimatedVisibility(
+                    visible = !isFullScreen,
+                    enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Top) + slideOutVertically(targetOffsetY = { it }) + fadeOut()
+                ) {
+                    Column {
                         oldPlaybackControlsContent()
                         Spacer(modifier = Modifier.height(28.dp))
                         volumeBarContent()
@@ -3280,7 +3296,7 @@ fun BottomSheetPlayer(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null
                                         ) {
-                                            showCanvasControls = !showCanvasControls
+                                            showCanvasControls = true
                                         }
                                     } else Modifier
                                 ),
@@ -3314,10 +3330,18 @@ fun BottomSheetPlayer(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .graphicsLayer { alpha = canvasControlsAlpha }
                                     .then(
-                                        if (canvasControlsBlocked) {
-                                            Modifier.pointerInput(Unit) {}
+                                        if (isCanvasActive && !showCanvasControls) {
+                                            Modifier.pointerInput(isCanvasActive, showCanvasControls) {
+                                                awaitPointerEventScope {
+                                                    while (true) {
+                                                        val event = awaitPointerEvent(PointerEventPass.Final)
+                                                        if (event.changes.any { it.changedToUp() }) {
+                                                            showCanvasControls = true
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         } else Modifier
                                     )
                             ) {
@@ -3958,18 +3982,6 @@ fun BottomSheetPlayer(
             AudioDeviceBottomSheet(onDismiss = { showAudioDeviceBottomSheet = false })
         }
 
-        if (isCanvasActive && !showCanvasControls && queueSheetState.isCollapsed) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {
-                        showCanvasControls = true
-                    }
-            )
-        }
     }
 }
 
